@@ -62,6 +62,17 @@ async function startServer() {
 const server = app.listen(env.port, "0.0.0.0", () => {
   console.log(`SpendFlow API running on port ${env.port}`);
 });
+
+server.requestTimeout = Math.max(
+  180000,
+  env.geminiTimeoutMs * (env.geminiMaxRetries + 1) + 15000
+);
+
+server.headersTimeout = 65000;
+
+const server = app.listen(env.port, "0.0.0.0", () => {
+  console.log(`SpendFlow API running on port ${env.port}`);
+});
   server.requestTimeout = Math.max(180000, env.geminiTimeoutMs * (env.geminiMaxRetries + 1) + 15000);
   server.headersTimeout = 65000;
 
