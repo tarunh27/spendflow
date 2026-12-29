@@ -46,6 +46,7 @@ import { FollowUpsSection } from '../components/FollowUpsSection.jsx';
 import { ReportsSection } from '../components/ReportsSection.jsx';
 import { TeamRolesSection } from '../components/TeamRolesSection.jsx';
 import { SettingsSection } from '../components/SettingsSection.jsx';
+import { CompanyOverviewSection } from '../components/CompanyOverviewSection.jsx';
 import { DocumentVerificationSection } from '../components/DocumentVerificationSection.jsx';
 import { UserRoleManagementSection } from '../components/UserRoleManagementSection.jsx';
 import { EmployeeManagementSection } from '../components/EmployeeManagementSection.jsx';
@@ -600,12 +601,14 @@ export function AdminDashboardPage() {
     <div className="portal-dashboard-layout">
       <DashboardSidebar sections={adminSections} activeItem={activeTab} onSelect={setActiveTab} user={user} />
       <div className="portal-dashboard-content">
-      <header className="dashboard-page-heading">
-        <div>
-          <h1>{activeTab === 'dashboard' ? 'Company overview' : pageTitle}</h1>
-          <p>{activeTab === 'dashboard' ? 'Monitor company expenses, project budgets, and approvals.' : `Manage ${pageTitle.toLowerCase()} across your company.`}</p>
-        </div>
-      </header>
+      {activeTab !== 'dashboard' && (
+        <header className="dashboard-page-heading">
+          <div>
+            <h1>{pageTitle}</h1>
+            <p>{`Manage ${pageTitle.toLowerCase()} across your company.`}</p>
+          </div>
+        </header>
+      )}
       {activeTab === 'employee-add' && <EmployeeManagementSection mode="add" />}
       {activeTab === 'employee-list' && <EmployeeManagementSection mode="list" />}
       {activeTab === 'documents' && <DocumentVerificationSection />}
@@ -693,61 +696,17 @@ export function AdminDashboardPage() {
         loading ? <DashboardLoading label="Loading company overview..." /> : error ? (
           <div className="alert alert-danger" role="alert">{error}</div>
         ) : (
-          <>
-            <div className="dashboard-stat-grid">
-              <StatCard label="Employees" value={summary.employeesCount} icon={Users} tone="blue" />
-              <StatCard label="Active Projects" value={projects.filter((project) => project.status === 'active').length} icon={FolderKanban} />
-              <StatCard label="Pending Expenses" value={summary.pendingCount} icon={Receipt} tone="amber" footnote={formatCurrency(summary.pendingAmount)} />
-              <StatCard label="Documents Awaiting Review" value={quotations.filter((document) => document.status === 'pending_approval').length + invoices.filter((document) => document.status === 'pending_approval').length} icon={FileCheck2} tone="amber" />
-              <StatCard label="Approved Project Spend" value={formatCurrency(approvedProjectSpend)} icon={ShieldCheck} tone="green" footnote={`of ${formatCurrency(projectBudgetTotal)} total budget`} />
-              <StatCard label="Expenses Recorded" value={summary.expensesCount} icon={History} tone="blue" />
-            </div>
-            <div className="dashboard-chart-grid">
-              <MiniBarChart
-                title="Approved expense trend"
-                description="Approved expense totals for the last six months"
-                data={monthlyApprovedExpenseData}
-                formatValue={formatCurrency}
-              />
-              <MiniBarChart
-                title="Expense status"
-                description="All company expense submissions"
-                data={expenseStatusData}
-                formatValue={(value) => value}
-              />
-            </div>
-            <div className="dashboard-activity-grid">
-              <section className="dashboard-panel">
-                <div className="dashboard-panel-heading"><h2>Recent Expense Submissions</h2><button type="button" className="btn btn-small" onClick={() => setActiveTab('expenses')}>View all</button></div>
-                {recentExpenses.length ? (
-                  <div className="dashboard-activity-list">
-                    {recentExpenses.map((expense) => (
-                      <div className="dashboard-activity-row" key={expense._id}>
-                        <span className="activity-icon"><Receipt size={16} /></span>
-                        <span className="dashboard-activity-copy"><strong>{expense.employeeId?.name || expense.employeeId?.email || 'Employee'}</strong><small>{expense.projectId?.name || 'No project'} · {expense.description || expense.category || 'Expense'}</small></span>
-                        <strong className="activity-amount">{formatCurrency(expense.amount, expense.currency)}</strong>
-                        <span className={`pill ${expense.status === 'approved' ? 'pill-success' : expense.status === 'rejected' ? 'pill-danger' : 'pill-warning'}`}>{expense.status}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : <DashboardEmptyState title="No expenses recorded" description="Employee submissions will appear here." />}
-              </section>
-              <section className="dashboard-panel">
-                <div className="dashboard-panel-heading"><h2>Documents for Review</h2><button type="button" className="btn btn-small" onClick={() => setActiveTab('documents')}>Open verification</button></div>
-                {pendingDocuments.length ? (
-                  <div className="dashboard-activity-list">
-                    {pendingDocuments.map((document) => (
-                      <div className="dashboard-activity-row" key={document._id}>
-                        <span className="activity-icon"><FileCheck2 size={16} /></span>
-                        <span className="dashboard-activity-copy"><strong>{document.quotationNumber || document.invoiceNumber || 'Document'}</strong><small>{document.customerSnapshot?.name || document.customerId?.name || 'Customer'} · Submitted for review</small></span>
-                        <strong className="activity-amount">{formatCurrency(document.grandTotal, document.currency)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                ) : <DashboardEmptyState title="No pending documents" description="Submitted quotations and invoices will appear here for approval." />}
-              </section>
-            </div>
-          </>
+          <CompanyOverviewSection
+            employees={employees}
+            projects={projects}
+            expenses={allExpenses}
+            invoices={invoices}
+            quotations={quotations}
+            followups={followups}
+            onNavigate={setActiveTab}
+            onRefresh={() => loadAll(filters)}
+            onToast={showToast}
+          />
         )
       )}
 

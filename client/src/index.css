@@ -2854,7 +2854,8 @@ body {
 }
 
 /* === SpendFlow Design Reference Workspace Shell & Components (.sf-app) === */
-.sf-app {
+.sf-app,
+.portal-dashboard-layout {
   --sf-navy: #102744;
   --sf-navy2: #1b3858;
   --sf-teal: #2864a4;
