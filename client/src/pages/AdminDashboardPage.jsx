@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AudioLines,
-  Building2,
+  BarChart3,
   Check,
+  CheckCheck,
   Clock,
-  FileCheck2,
   Eye,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   FolderKanban,
@@ -31,6 +32,7 @@ import {
   fetchCustomers,
   fetchExpensePaymentProof,
   fetchExpenseDetail,
+  fetchFollowUps,
   fetchInvoices,
   fetchQuotations,
   rejectAdminExpense
@@ -64,38 +66,39 @@ import {
   getMonthYearKey
 } from '../utils/format.js';
 
-const ADMIN_SECTIONS = [
-  { label: 'Overview', items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
-  {
-    label: 'Operations',
-    items: [
-      { id: 'expenses', label: 'Expense Management', icon: Receipt },
-      { id: 'financials', label: 'Project Management', icon: FolderKanban },
-      { id: 'quotes', label: 'Quotes & Estimates', icon: FileText },
-      { id: 'invoices', label: 'Invoices & Payments', icon: FileSpreadsheet },
-      { id: 'followups', label: 'Follow-ups', icon: Clock },
-      { id: 'reports', label: 'Reports', icon: FileSpreadsheet }
-    ]
-  },
-  { label: 'Approvals', items: [{ id: 'documents', label: 'Document Verification', icon: FileCheck2 }] },
-  {
-    label: 'People',
-    items: [
-      { id: 'team', label: 'Team & Roles', icon: Users },
-      { id: 'employee-add', label: 'Add New Employee', icon: UserPlus },
-      { id: 'employee-list', label: 'Company Employees', icon: Users },
-      { id: 'users', label: 'User and Role Management', icon: ShieldCheck }
-    ]
-  },
-  {
-    label: 'Configuration',
-    items: [
-      { id: 'customers', label: 'Customers', icon: Building2 },
-      { id: 'templates', label: 'Document Templates', icon: FileSpreadsheet },
-      { id: 'settings', label: 'Integrations & Settings', icon: Settings }
-    ]
-  }
-];
+function buildAdminSections({ pendingExpensesCount = 0, pendingFollowUpsCount = 0, pendingDocsCount = 0 } = {}) {
+  return [
+    { label: 'OVERVIEW', items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+    {
+      label: 'OPERATIONS',
+      items: [
+        { id: 'expenses', label: 'Expense Management', icon: Receipt, badge: pendingExpensesCount },
+        { id: 'financials', label: 'Project Management', icon: FolderKanban },
+        { id: 'quotes', label: 'Quotes & Estimates', icon: FileText },
+        { id: 'invoices', label: 'Invoices & Payments', icon: FileSpreadsheet },
+        { id: 'followups', label: 'Follow-ups', icon: Clock, badge: pendingFollowUpsCount },
+        { id: 'reports', label: 'Reports', icon: BarChart3 }
+      ]
+    },
+    {
+      label: 'APPROVALS',
+      items: [{ id: 'documents', label: 'Document Verification', icon: CheckCheck, badge: pendingDocsCount }]
+    },
+    {
+      label: 'PEOPLE',
+      items: [
+        { id: 'team', label: 'Team & Roles', icon: Plus },
+        { id: 'employee-add', label: 'Add New Employee', icon: UserPlus },
+        { id: 'employee-list', label: 'Company Employees', icon: Users },
+        { id: 'users', label: 'User and Role Management', icon: ShieldCheck }
+      ]
+    },
+    {
+      label: 'CONFIGURATION',
+      items: [{ id: 'settings', label: 'Integrations & Settings', icon: Settings }]
+    }
+  ];
+}
 
 export function AdminDashboardPage() {
   const { user } = useAuth();
@@ -105,6 +108,7 @@ export function AdminDashboardPage() {
   const [customers, setCustomers] = useState([]);
   const [quotations, setQuotations] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [followups, setFollowups] = useState([]);
   const [invoiceRefreshSignal, setInvoiceRefreshSignal] = useState(0);
   const [filters, setFilters] = useState({
     status: 'all',
@@ -158,18 +162,20 @@ export function AdminDashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const [dashData, expData, custData, qData, invData] = await Promise.all([
+      const [dashData, expData, custData, qData, invData, fuData] = await Promise.all([
         fetchAdminDashboard(),
         fetchAdminExpenses(activeFilters),
         fetchCustomers().catch(() => ({ customers: [] })),
         fetchQuotations().catch(() => ({ quotations: [] })),
-        fetchInvoices().catch(() => ({ invoices: [] }))
+        fetchInvoices().catch(() => ({ invoices: [] })),
+        fetchFollowUps().catch(() => ({ followups: [] }))
       ]);
       setDashboard(dashData);
       setFilteredExpenses(expData.expenses || []);
       setCustomers(custData.customers || []);
       setQuotations(qData.quotations || []);
       setInvoices(invData.invoices || []);
+      setFollowups(fuData.followups || []);
     } catch (err) {
       setError(err.message || 'Failed to load admin dashboard');
     } finally {
@@ -285,7 +291,34 @@ export function AdminDashboardPage() {
   );
   const projectBudgetTotal = projects.reduce((sum, project) => sum + (Number(project.budget) || 0), 0);
   const approvedProjectSpend = projects.reduce((sum, project) => sum + (Number(project.approvedSpent) || 0), 0);
-  const pageTitle = ADMIN_SECTIONS.flatMap((section) => section.items).find((item) => item.id === activeTab)?.label || 'Dashboard';
+  const pendingExpensesCount = pendingExpenses.length;
+  const pendingDocsCount = useMemo(
+    () =>
+      quotations.filter((d) => d.status === 'pending_approval').length +
+      invoices.filter((d) => d.status === 'pending_approval').length,
+    [quotations, invoices]
+  );
+  const pendingFollowUpsCount = useMemo(
+    () => followups.filter((f) => f.status !== 'Sent').length,
+    [followups]
+  );
+  const adminSections = useMemo(
+    () =>
+      buildAdminSections({
+        pendingExpensesCount,
+        pendingFollowUpsCount,
+        pendingDocsCount
+      }),
+    [pendingExpensesCount, pendingFollowUpsCount, pendingDocsCount]
+  );
+  const pageTitle = useMemo(() => {
+    if (activeTab === 'customers') return 'Customers';
+    if (activeTab === 'templates') return 'Document Templates';
+    return (
+      adminSections.flatMap((section) => section.items).find((item) => item.id === activeTab)?.label ||
+      'Dashboard'
+    );
+  }, [adminSections, activeTab]);
 
   const monthYearOptions = useMemo(() => {
     const map = new Map();
@@ -565,7 +598,7 @@ export function AdminDashboardPage() {
 
   return (
     <div className="portal-dashboard-layout">
-      <DashboardSidebar sections={ADMIN_SECTIONS} activeItem={activeTab} onSelect={setActiveTab} user={user} />
+      <DashboardSidebar sections={adminSections} activeItem={activeTab} onSelect={setActiveTab} user={user} />
       <div className="portal-dashboard-content">
       <header className="dashboard-page-heading">
         <div>
@@ -638,7 +671,19 @@ export function AdminDashboardPage() {
         />
       )}
 
-      {activeTab === 'settings' && <SettingsSection onToast={showToast} />}
+      {activeTab === 'settings' && (
+        <>
+          <div className="btn-row" style={{ marginBottom: 12 }}>
+            <button type="button" className="btn btn-small" onClick={() => setActiveTab('templates')}>
+              Manage Document Templates
+            </button>
+            <button type="button" className="btn btn-small" onClick={() => setActiveTab('customers')}>
+              Manage Customer Directory
+            </button>
+          </div>
+          <SettingsSection onToast={showToast} />
+        </>
+      )}
 
       {activeTab === 'financials' && (
         <ProjectFinancialOverviewSection projects={projects} isAdmin />

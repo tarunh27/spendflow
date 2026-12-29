@@ -66,7 +66,10 @@ export function DashboardSidebar({ sections, activeItem, onSelect, user }) {
       <aside className={`portal-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-open' : ''}`}>
         <div className="portal-sidebar-brand">
           <div className="portal-brand-mark"><Wallet size={19} /></div>
-          <span className="portal-brand-name">SpendFlow</span>
+          <div className="portal-brand-copy">
+            <span className="portal-brand-name">SpendFlow</span>
+            <span className="portal-brand-sub">PROJECT MONEY, CLEARLY</span>
+          </div>
           <button
             type="button"
             className="portal-collapse-button"
@@ -90,7 +93,7 @@ export function DashboardSidebar({ sections, activeItem, onSelect, user }) {
           {sections.map((section) => (
             <div className="portal-nav-section" key={section.label}>
               <div className="portal-nav-section-label">{section.label}</div>
-              {section.items.map(({ id, label, icon: Icon }) => (
+              {section.items.map(({ id, label, icon: Icon, badge }) => (
                 <button
                   type="button"
                   key={id}
@@ -101,6 +104,7 @@ export function DashboardSidebar({ sections, activeItem, onSelect, user }) {
                 >
                   <Icon size={17} aria-hidden="true" />
                   <span>{label}</span>
+                  {badge > 0 && <span className="portal-nav-badge">{badge}</span>}
                 </button>
               ))}
             </div>

@@ -3824,3 +3824,34 @@ body {
   .sf-content { padding: 0 !important; max-width: none !important; }
   .sf-card { box-shadow: none !important; border: 1px solid #d8dee6 !important; break-inside: avoid; }
 }
+
+/* Sidebar brand subtitle & badge pills */
+.portal-brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.portal-brand-sub {
+  font-size: 9.5px;
+  color: #9bb0c7;
+  letter-spacing: 0.55px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.portal-sidebar.is-collapsed .portal-brand-copy,
+.portal-sidebar.is-collapsed .portal-nav-badge {
+  display: none;
+}
+
+.portal-nav-badge {
+  margin-left: auto;
+  background: #f3b54a;
+  color: #1e293b;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
