@@ -1,12 +1,32 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { Expense } from '../models/Expense.js';
+import { Project } from '../models/Project.js';
+import { Customer } from '../models/Customer.js';
+import { Quotation } from '../models/Quotation.js';
+import { Invoice } from '../models/Invoice.js';
 import {
+  buildPaymentProofFilename,
+  getPaymentProofExtension,
+  hasValidPaymentProofBufferSignature,
   readPaymentProofBuffer,
   resolvePaymentProofPath,
-  sanitizePaymentProofName
+  sanitizePaymentProofName,
+  savePaymentProofBuffer
 } from '../services/paymentProofStorage.js';
+import { recalculateProjectBudget } from '../services/budgetService.js';
 import { isBlobStorageConfigured } from '../services/blobStorage.js';
+
+const VALID_PAYMENT_TYPES = new Set(['UPI / GPay', 'Cash', 'Bank Transfer', 'Card', 'Other']);
+
+function isEmployeeAssignedToProject(project, userId) {
+  if (!project || !Array.isArray(project.assignedEmployees)) return false;
+  return project.assignedEmployees.some((emp) => {
+    const id = emp && typeof emp === 'object' && emp._id ? emp._id : emp;
+    return String(id) === String(userId);
+  });
+}
 
 async function resolveExpenseList(query) {
   let current = query;
@@ -67,14 +87,223 @@ function summarizeExpenses(expenses) {
  */
 export function createExpenseRouter({
   ExpenseModel = Expense,
+  ProjectModel = Project,
+  CustomerModel = Customer,
+  QuotationModel = Quotation,
+  InvoiceModel = Invoice,
   paymentProofStorageDir,
+  geminiService,
   blobClient,
   requireAuth,
-  requireRole
+  requireRole = () => (_req, _res, next) => next()
 }) {
   const router = express.Router();
 
+  const manualProofUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    fileFilter(_req, file, callback) {
+      if (!getPaymentProofExtension(file.mimetype, file.originalname)) {
+        const error = new Error('Upload a PDF, JPG, JPEG, PNG, or WEBP payment proof.');
+        error.statusCode = 400;
+        return callback(error);
+      }
+      return callback(null, true);
+    }
+  }).single('proof');
+
+  function handleManualProofUpload(req, res, next) {
+    const contentType = req.headers['content-type'] || '';
+    if (!contentType.includes('multipart/form-data')) return next();
+    manualProofUpload(req, res, (error) => {
+      if (!error) return next();
+      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          ok: false,
+          error: 'Payment proof is too large. Maximum allowed size is 10 MB.'
+        });
+      }
+      return res.status(error.statusCode || 400).json({
+        ok: false,
+        error: error.message || 'Invalid payment proof upload'
+      });
+    });
+  }
+
   router.use(requireAuth, requireRole('employee', 'admin'));
+
+  router.post('/', handleManualProofUpload, async (req, res, next) => {
+    try {
+      const projectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+      if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) {
+        return res.status(400).json({ ok: false, error: 'Please select a valid project.' });
+      }
+      const project = await ProjectModel.findById(projectId);
+      if (!project) {
+        return res.status(404).json({ ok: false, error: 'Selected project not found.' });
+      }
+      if (project.status !== 'active') {
+        return res.status(400).json({ ok: false, error: 'Expenses can only be added to active projects.' });
+      }
+      if (req.user.role !== 'admin' && !isEmployeeAssignedToProject(project, req.user.id)) {
+        return res.status(403).json({ ok: false, error: 'You are not assigned to this project.' });
+      }
+
+      const category = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+      const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+      const name = typeof req.body?.name === 'string' && req.body.name.trim()
+        ? req.body.name.trim().slice(0, 100)
+        : `${category}: ${description}`.slice(0, 100);
+      const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+      const currencyRaw = typeof req.body?.currency === 'string' && req.body.currency.trim()
+        ? req.body.currency.trim().toUpperCase()
+        : 'INR';
+      const paymentType = VALID_PAYMENT_TYPES.has(req.body?.paymentType) ? req.body.paymentType : 'Other';
+      const recordType = ['Site expense', 'Supplier bill', 'Customer payment'].includes(req.body?.recordType)
+        ? req.body.recordType
+        : 'Site expense';
+      const expenseDate = req.body?.expenseDate ? new Date(req.body.expenseDate) : new Date();
+
+      if (!category || !description) {
+        return res.status(400).json({ ok: false, error: 'Category and description are required.' });
+      }
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return res.status(400).json({ ok: false, error: 'Amount must be greater than 0.' });
+      }
+      if (!/^[A-Z]{3}$/.test(currencyRaw)) {
+        return res.status(400).json({ ok: false, error: 'Invalid 3-letter currency code.' });
+      }
+      if (Number.isNaN(expenseDate.getTime())) {
+        return res.status(400).json({ ok: false, error: 'Invalid expense date.' });
+      }
+
+      let customerId = null;
+      if (req.body?.customerId) {
+        if (!mongoose.Types.ObjectId.isValid(req.body.customerId)) {
+          return res.status(400).json({ ok: false, error: 'Invalid customerId.' });
+        }
+        const customer = await CustomerModel.findById(req.body.customerId);
+        if (!customer || customer.isDeleted) {
+          return res.status(404).json({ ok: false, error: 'Selected customer not found.' });
+        }
+        customerId = customer._id || customer.id;
+      }
+
+      let quotationId = null;
+      if (req.body?.quotationId) {
+        if (!mongoose.Types.ObjectId.isValid(req.body.quotationId)) {
+          return res.status(400).json({ ok: false, error: 'Invalid quotationId.' });
+        }
+        const quotation = await QuotationModel.findById(req.body.quotationId);
+        if (!quotation || quotation.isDeleted) {
+          return res.status(404).json({ ok: false, error: 'Selected quotation not found.' });
+        }
+        quotationId = quotation._id || quotation.id;
+        if (!customerId && quotation.customerId) customerId = quotation.customerId;
+      }
+
+      let invoiceId = null;
+      if (req.body?.invoiceId) {
+        if (!mongoose.Types.ObjectId.isValid(req.body.invoiceId)) {
+          return res.status(400).json({ ok: false, error: 'Invalid invoiceId.' });
+        }
+        const invoice = await InvoiceModel.findById(req.body.invoiceId);
+        if (!invoice || invoice.isDeleted) {
+          return res.status(404).json({ ok: false, error: 'Selected invoice not found.' });
+        }
+        invoiceId = invoice._id || invoice.id;
+        if (!customerId && invoice.customerId) customerId = invoice.customerId;
+      }
+
+      const proofFile = req.file;
+      let proofFields = {};
+      if (proofFile) {
+        if (!hasValidPaymentProofBufferSignature(proofFile.buffer.subarray(0, 12), proofFile.mimetype)) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Payment proof contents do not match the selected image or PDF type.'
+          });
+        }
+        if (typeof geminiService?.verifyPaymentProofAmount === 'function') {
+          const verification = await geminiService.verifyPaymentProofAmount({
+            buffer: proofFile.buffer,
+            mimeType: proofFile.mimetype,
+            expectedAmount: amount,
+            expectedCurrency: currencyRaw
+          });
+          if (!verification?.amountVisible || verification.detectedAmount === null) {
+            return res.status(400).json({
+              ok: false,
+              error: 'Could not detect a paid amount on the uploaded payment proof.'
+            });
+          }
+          if (!verification.matches) {
+            return res.status(400).json({
+              ok: false,
+              error: `Uploaded payment proof shows ${verification.currency || currencyRaw} ${verification.detectedAmount}, which does not match expense amount ${currencyRaw} ${amount}.`
+            });
+          }
+        }
+        const filename = buildPaymentProofFilename(proofFile.mimetype, proofFile.originalname);
+        await savePaymentProofBuffer({
+          buffer: proofFile.buffer,
+          filename,
+          mimeType: proofFile.mimetype,
+          directory: paymentProofStorageDir,
+          blobClient
+        });
+        proofFields = {
+          proofMimeType: proofFile.mimetype,
+          proofFilename: filename,
+          proofOriginalName: sanitizePaymentProofName(proofFile.originalname),
+          proofSize: proofFile.size,
+          proofUploadedAt: new Date()
+        };
+      }
+
+      const expenseId = new mongoose.Types.ObjectId();
+      const expense = await ExpenseModel.create({
+        _id: expenseId,
+        employeeId: req.user.id,
+        projectId: project._id || project.id,
+        customerId,
+        quotationId,
+        invoiceId,
+        name,
+        recordType,
+        category: category.slice(0, 60),
+        description: description.slice(0, 300),
+        amount,
+        currency: currencyRaw,
+        paymentType,
+        expenseDate,
+        submissionSource: 'manual',
+        status: 'pending',
+        ...proofFields,
+        ...(proofFields.proofFilename ? { proofUrl: `/api/expenses/${expenseId}/payment-proof` } : {}),
+        auditHistory: [
+          {
+            action: 'created',
+            actorId: req.user.id,
+            actorRole: req.user.role,
+            note: 'Submitted manually'
+          }
+        ]
+      });
+
+      const projectBudget = await recalculateProjectBudget(project._id || project.id, {
+        ProjectModel,
+        ExpenseModel
+      });
+
+      return res.status(201).json({ ok: true, expense, projectBudget });
+    } catch (err) {
+      if (err.statusCode) {
+        return res.status(err.statusCode).json({ ok: false, error: err.message });
+      }
+      return next(err);
+    }
+  });
 
   router.get('/:id/payment-proof', async (req, res, next) => {
     try {

@@ -70,6 +70,11 @@ const expenseSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    recordType: {
+      type: String,
+      enum: ['Site expense', 'Supplier bill', 'Customer payment'],
+      default: 'Site expense'
+    },
     paymentType: {
       type: String,
       enum: ['UPI / GPay', 'Cash', 'Bank Transfer', 'Card', 'Other'],

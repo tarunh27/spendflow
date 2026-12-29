@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AudioLines,
+  Building2,
   Check,
+  Clock,
   FileCheck2,
   Eye,
   FileSpreadsheet,
+  FileText,
   FolderKanban,
   History,
   LayoutDashboard,
   Plus,
   Receipt,
+  Settings,
   ShieldCheck,
   UserPlus,
   Users,
@@ -33,6 +37,13 @@ import {
 } from '../api/client.js';
 import { TemplateManagerSection } from '../components/TemplateManagerSection.jsx';
 import { ProjectFinancialOverviewSection } from '../components/ProjectFinancialOverviewSection.jsx';
+import { QuotationManagerSection } from '../components/QuotationManagerSection.jsx';
+import { InvoiceManagerSection } from '../components/InvoiceManagerSection.jsx';
+import { CustomerManagerSection } from '../components/CustomerManagerSection.jsx';
+import { FollowUpsSection } from '../components/FollowUpsSection.jsx';
+import { ReportsSection } from '../components/ReportsSection.jsx';
+import { TeamRolesSection } from '../components/TeamRolesSection.jsx';
+import { SettingsSection } from '../components/SettingsSection.jsx';
 import { DocumentVerificationSection } from '../components/DocumentVerificationSection.jsx';
 import { UserRoleManagementSection } from '../components/UserRoleManagementSection.jsx';
 import { EmployeeManagementSection } from '../components/EmployeeManagementSection.jsx';
@@ -60,6 +71,9 @@ const ADMIN_SECTIONS = [
     items: [
       { id: 'expenses', label: 'Expense Management', icon: Receipt },
       { id: 'financials', label: 'Project Management', icon: FolderKanban },
+      { id: 'quotes', label: 'Quotes & Estimates', icon: FileText },
+      { id: 'invoices', label: 'Invoices & Payments', icon: FileSpreadsheet },
+      { id: 'followups', label: 'Follow-ups', icon: Clock },
       { id: 'reports', label: 'Reports', icon: FileSpreadsheet }
     ]
   },
@@ -67,12 +81,20 @@ const ADMIN_SECTIONS = [
   {
     label: 'People',
     items: [
+      { id: 'team', label: 'Team & Roles', icon: Users },
       { id: 'employee-add', label: 'Add New Employee', icon: UserPlus },
       { id: 'employee-list', label: 'Company Employees', icon: Users },
       { id: 'users', label: 'User and Role Management', icon: ShieldCheck }
     ]
   },
-  { label: 'Configuration', items: [{ id: 'templates', label: 'Document Templates', icon: FileSpreadsheet }] }
+  {
+    label: 'Configuration',
+    items: [
+      { id: 'customers', label: 'Customers', icon: Building2 },
+      { id: 'templates', label: 'Document Templates', icon: FileSpreadsheet },
+      { id: 'settings', label: 'Integrations & Settings', icon: Settings }
+    ]
+  }
 ];
 
 export function AdminDashboardPage() {
@@ -116,6 +138,11 @@ export function AdminDashboardPage() {
   const [proofDownloadingId, setProofDownloadingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
+  const showToast = useCallback((msg) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg((cur) => (cur === msg ? '' : cur)), 2800);
+  }, []);
   const [projectError, setProjectError] = useState('');
   const [projectNotice, setProjectNotice] = useState('');
   const [assignError, setAssignError] = useState('');
@@ -542,11 +569,9 @@ export function AdminDashboardPage() {
       <div className="portal-dashboard-content">
       <header className="dashboard-page-heading">
         <div>
-          <p className="dashboard-breadcrumb">Admin workspace <span>/</span> {pageTitle}</p>
           <h1>{activeTab === 'dashboard' ? 'Company overview' : pageTitle}</h1>
           <p>{activeTab === 'dashboard' ? 'Monitor company expenses, project budgets, and approvals.' : `Manage ${pageTitle.toLowerCase()} across your company.`}</p>
         </div>
-        <span className="portal-role-badge">Administrator</span>
       </header>
       {activeTab === 'employee-add' && <EmployeeManagementSection mode="add" />}
       {activeTab === 'employee-list' && <EmployeeManagementSection mode="list" />}
@@ -554,6 +579,66 @@ export function AdminDashboardPage() {
       {activeTab === 'users' && <UserRoleManagementSection />}
 
       {activeTab === 'templates' && <TemplateManagerSection />}
+
+      {activeTab === 'customers' && (
+        <CustomerManagerSection
+          employees={employees}
+          isAdmin
+          onChanged={() => loadAll(filters)}
+        />
+      )}
+
+      {activeTab === 'quotes' && (
+        <QuotationManagerSection
+          projects={projects}
+          isAdmin
+          onChanged={() => loadAll(filters)}
+          onConvertedToInvoice={() => {
+            setInvoiceRefreshSignal((s) => s + 1);
+            setActiveTab('invoices');
+          }}
+        />
+      )}
+
+      {activeTab === 'invoices' && (
+        <InvoiceManagerSection
+          projects={projects}
+          isAdmin
+          refreshSignal={invoiceRefreshSignal}
+          onChanged={() => loadAll(filters)}
+        />
+      )}
+
+      {activeTab === 'followups' && (
+        <FollowUpsSection
+          customers={customers}
+          invoices={invoices}
+          onToast={showToast}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <ReportsSection
+          projects={projects}
+          employees={employees}
+          expenses={allExpenses}
+          invoices={invoices}
+          onExportExpensesExcel={handleExportExpensesExcel}
+          onExportProjectsExcel={handleExportProjectsExcel}
+          onToast={showToast}
+        />
+      )}
+
+      {activeTab === 'team' && (
+        <TeamRolesSection
+          users={employees}
+          projects={projects}
+          onRefresh={() => loadAll(filters)}
+          onToast={showToast}
+        />
+      )}
+
+      {activeTab === 'settings' && <SettingsSection onToast={showToast} />}
 
       {activeTab === 'financials' && (
         <ProjectFinancialOverviewSection projects={projects} isAdmin />
@@ -1490,6 +1575,7 @@ export function AdminDashboardPage() {
           </section>
         </div>
       )}
+      {toastMsg && <div className="sf-toast">{toastMsg}</div>}
       </div>
     </div>
   );

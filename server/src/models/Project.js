@@ -25,6 +25,44 @@ const projectSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    projectType: {
+      type: String,
+      default: 'General',
+      trim: true
+    },
+    location: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    stage: {
+      type: String,
+      default: 'Planning',
+      trim: true
+    },
+    managerName: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    startDate: {
+      type: Date,
+      default: null
+    },
+    targetDate: {
+      type: Date,
+      default: null
+    },
+    budgetCategories: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    notes: {
+      type: String,
+      default: '',
+      trim: true
+    },
     budget: {
       type: Number,
       required: true,

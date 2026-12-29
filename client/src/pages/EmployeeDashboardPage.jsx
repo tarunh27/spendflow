@@ -4,16 +4,19 @@ import {
   FileAudio,
   Filter,
   FolderKanban,
+  HelpCircle,
   LayoutDashboard,
   Mic,
   Receipt
 } from 'lucide-react';
 import {
   fetchAssignedProjects,
+  fetchCompanySettings,
   fetchEmployeeExpenses
 } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { VoiceExpenseSection } from '../components/VoiceExpenseSection.jsx';
+import { ManualExpenseSection } from '../components/ManualExpenseSection.jsx';
 import { SortableTableHeader, TablePagination } from '../components/TableControls.jsx';
 import { formatCurrency, formatDate } from '../utils/format.js';
 import { sortRows } from '../utils/table.js';
@@ -22,8 +25,8 @@ import { DashboardEmptyState, DashboardLoading, MiniBarChart, StatCard } from '.
 
 const EMPLOYEE_SECTIONS = [
   { label: 'Workspace', items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
-  { label: 'Expenses', items: [{ id: 'submit', label: 'Voice Expense Submission', icon: Mic }, { id: 'expenses', label: 'My Expenses', icon: Receipt }] },
-  { label: 'Projects', items: [{ id: 'projects', label: 'My Projects', icon: FolderKanban }] }
+  { label: 'Expenses', items: [{ id: 'submit', label: 'Add Expense (Voice / Manual)', icon: Mic }, { id: 'expenses', label: 'My Expenses', icon: Receipt }] },
+  { label: 'Projects', items: [{ id: 'projects', label: 'My Projects', icon: FolderKanban }, { id: 'help', label: 'Help & Support', icon: HelpCircle }] }
 ];
 
 export function EmployeeDashboardPage() {
@@ -31,6 +34,7 @@ export function EmployeeDashboardPage() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [projects, setProjects] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [supportInfo, setSupportInfo] = useState({ businessName: 'SpendFlow', supportEmail: '' });
   const [summary, setSummary] = useState({
     pendingAmount: 0,
     rejectedAmount: 0
@@ -53,12 +57,19 @@ export function EmployeeDashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const [projRes, expRes] = await Promise.all([
+      const [projRes, expRes, setRes] = await Promise.all([
         fetchAssignedProjects(),
-        fetchEmployeeExpenses(activeFilters)
+        fetchEmployeeExpenses(activeFilters),
+        fetchCompanySettings().catch(() => ({ settings: null }))
       ]);
       setProjects(projRes.projects || []);
       setExpenses(expRes.expenses || []);
+      if (setRes.settings) {
+        setSupportInfo({
+          businessName: setRes.settings.businessName || 'SpendFlow',
+          supportEmail: setRes.settings.supportEmail || ''
+        });
+      }
       setSummary(
         expRes.summary || {
           pendingAmount: 0,
@@ -150,7 +161,6 @@ export function EmployeeDashboardPage() {
       <div className="portal-dashboard-content">
         <header className="dashboard-page-heading">
           <div>
-            <p className="dashboard-breadcrumb">Employee workspace <span>/</span> {pageTitle}</p>
             <h1>{activeTab === 'dashboard' ? `Welcome back, ${user?.name || 'there'}` : pageTitle}</h1>
             <p>{activeTab === 'dashboard' ? 'Your expense activity and assigned projects at a glance.' : `Review your ${pageTitle.toLowerCase()} and keep work moving.`}</p>
           </div>
@@ -182,7 +192,7 @@ export function EmployeeDashboardPage() {
                 </div>
                 <div className="employee-quick-action">
                   <span className="employee-quick-icon"><Mic size={21} /></span>
-                  <div><strong>Voice expense submission</strong><p>Record the expense details, review the transcription, and submit.</p></div>
+                  <div><strong>AI voice expense submission</strong><p>Speak naturally. AI prepares an expense draft for you to review before submitting.</p></div>
                   <button type="button" className="btn btn-primary" onClick={() => setActiveTab('submit')}>Start submission</button>
                 </div>
               </section>
@@ -222,7 +232,10 @@ export function EmployeeDashboardPage() {
         )}
 
         {activeTab === 'submit' && (
-          <VoiceExpenseSection projects={projects} onConfirmed={() => loadDashboard(filters)} />
+          <>
+            <VoiceExpenseSection projects={projects} onConfirmed={() => loadDashboard(filters)} />
+            <ManualExpenseSection projects={projects} onCreated={() => loadDashboard(filters)} />
+          </>
         )}
 
         {activeTab === 'expenses' && (
@@ -315,10 +328,42 @@ export function EmployeeDashboardPage() {
                   <div key={project._id} className="collection-item">
                     <h3>{project.name} ({project.code})</h3>
                     <p>Status: {project.status || 'active'}</p>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-soft"
+                      style={{ marginTop: 10 }}
+                      onClick={() => setActiveTab('submit')}
+                    >
+                      + Record for this project
+                    </button>
                   </div>
                 ))}
               </div>
             )}
+          </section>
+        )}
+
+        {activeTab === 'help' && (
+          <section className="card">
+            <div className="card-header"><h2 className="card-title"><HelpCircle size={18} /> Help &amp; Support</h2></div>
+            <div className="sf-doc-item">
+              <div className="sf-doc-icon">?</div>
+              <div className="sf-doc-main">
+                <strong>Expense needs correction?</strong>
+                <span>Open My Expenses and review the rejection or reviewer note.</span>
+              </div>
+            </div>
+            <div className="sf-doc-item">
+              <div className="sf-doc-icon">✉</div>
+              <div className="sf-doc-main">
+                <strong>Accounts team ({supportInfo.businessName})</strong>
+                <span>
+                  {supportInfo.supportEmail
+                    ? `For payment or invoice questions, contact ${supportInfo.supportEmail}`
+                    : 'Contact your company administrator or accounts team for payment or invoice questions.'}
+                </span>
+              </div>
+            </div>
           </section>
         )}
       </div>

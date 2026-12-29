@@ -264,7 +264,6 @@ export function AccountsDashboardPage() {
       <div className="portal-dashboard-content">
         <header className="dashboard-page-heading">
           <div>
-            <p className="dashboard-breadcrumb">Accounts workspace <span>/</span> {pageTitle}</p>
             <h1>{activeTab === 'dashboard' ? `Good day, ${user?.name || 'Accounts'}` : pageTitle}</h1>
             <p>{activeTab === 'dashboard' ? 'Manage customers, sales documents, and receivables from one place.' : `Manage your ${pageTitle.toLowerCase()} with SpendFlow.`}</p>
           </div>

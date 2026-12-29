@@ -14,6 +14,9 @@ import { createTemplateRouter } from './routes/templateRoutes.js';
 import { createCustomerRouter } from './routes/customerRoutes.js';
 import { createQuotationRouter } from './routes/quotationRoutes.js';
 import { createInvoiceRouter } from './routes/invoiceRoutes.js';
+import { createFollowUpRouter } from './routes/followupRoutes.js';
+import { createSettingsRouter } from './routes/settingsRoutes.js';
+import { createReportRouter } from './routes/reportRoutes.js';
 import { createAudioUploadMiddleware } from './middleware/audioUpload.js';
 import { createPaymentProofUploadMiddleware } from './middleware/paymentProofUpload.js';
 import { createTemplateUploadMiddleware } from './middleware/templateUpload.js';
@@ -68,7 +71,9 @@ export function createApp(options = {}) {
       options.CustomerModel ||
       options.QuotationModel ||
       options.InvoiceModel ||
-      options.PaymentModel
+      options.PaymentModel ||
+      options.FollowUpModel ||
+      options.CompanySettingsModel
   );
   const requireDatabase = createRequireDatabase({
     getConnection: () =>
@@ -247,6 +252,38 @@ export function createApp(options = {}) {
       blobClient: options.blobClient,
       geminiService,
       audioRetentionPolicy,
+      requireAuth,
+      requireRole
+    })
+  );
+
+  app.use(
+    '/api/followups',
+    requireDatabase,
+    createFollowUpRouter({
+      FollowUpModel: options.FollowUpModel,
+      requireAuth,
+      requireRole
+    })
+  );
+
+  app.use(
+    '/api/settings',
+    requireDatabase,
+    createSettingsRouter({
+      CompanySettingsModel: options.CompanySettingsModel,
+      requireAuth,
+      requireRole
+    })
+  );
+
+  app.use(
+    '/api/reports',
+    requireDatabase,
+    createReportRouter({
+      ExpenseModel: options.ExpenseModel,
+      ProjectModel: options.ProjectModel,
+      InvoiceModel: options.InvoiceModel,
       requireAuth,
       requireRole
     })

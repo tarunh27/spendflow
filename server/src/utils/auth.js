@@ -57,6 +57,10 @@ export function toSafeUser(user) {
     name: user.name,
     email: user.email,
     role: user.role,
+    workspaceRole:
+      user.workspaceRole ||
+      (user.role === 'admin' ? 'Administrator' : user.role === 'accounts' ? 'Accounts' : 'Site staff'),
+    status: user.status || (user.isActive === false ? 'Inactive' : 'Active'),
     department: user.department || 'General',
     isActive: user.isActive !== false,
     createdAt: user.createdAt || null,

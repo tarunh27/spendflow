@@ -496,7 +496,7 @@ test('Role-based route protection and strict employee expense isolation', async 
       token: emp1Token,
       body: { category: 'Travel', description: 'Manual submission', amount: 25 }
     });
-    assert.equal(manualExpenseAttempt.status, 404);
+    assert.equal(manualExpenseAttempt.status, 400);
     assert.equal(store.expenses.length, 0);
 
     const projectId = new mongoose.Types.ObjectId();

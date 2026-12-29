@@ -13,6 +13,14 @@ export function DashboardSidebar({ sections, activeItem, onSelect, user }) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('');
+  const activeLabel = sections
+    .flatMap((section) => section.items)
+    .find((item) => item.id === activeItem)?.label || 'Dashboard';
+  const roleLabel = user?.role === 'admin'
+    ? 'Administrator'
+    : user?.role === 'accounts'
+      ? 'Accounts'
+      : 'Employee';
 
   function selectItem(id) {
     onSelect(id);
@@ -27,16 +35,26 @@ export function DashboardSidebar({ sections, activeItem, onSelect, user }) {
 
   return (
     <>
-      <button
-        type="button"
-        className="portal-mobile-trigger"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open dashboard navigation"
-        aria-expanded={mobileOpen}
-      >
-        <Menu size={19} />
-        <span>Menu</span>
-      </button>
+      <header className="portal-dashboard-topbar">
+        <div className="portal-topbar-context">
+          <button
+            type="button"
+            className="portal-mobile-trigger"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open dashboard navigation"
+            aria-expanded={mobileOpen}
+          >
+            <Menu size={19} />
+          </button>
+          <span>{roleLabel} workspace</span>
+          <span className="portal-topbar-separator" aria-hidden="true">/</span>
+          <strong>{activeLabel}</strong>
+        </div>
+        <div className="portal-topbar-user">
+          <span>{roleLabel}</span>
+          <span className="portal-avatar" aria-hidden="true">{initials || 'SF'}</span>
+        </div>
+      </header>
       {mobileOpen && (
         <button
           type="button"

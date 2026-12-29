@@ -598,3 +598,83 @@ export function fetchInvoiceDocument(invoiceId, { inline = false } = {}) {
     `invoice-${invoiceId}.pdf`
   );
 }
+
+// --- Follow-ups ---
+export function fetchFollowUps(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v && v !== 'all') params.set(k, v);
+  });
+  const qs = params.toString();
+  return apiRequest(`/api/followups${qs ? `?${qs}` : ''}`);
+}
+
+export function createFollowUp(payload) {
+  return apiRequest('/api/followups', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function sendFollowUp(id, payload = {}) {
+  return apiRequest(`/api/followups/${id}/send`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteFollowUp(id) {
+  return apiRequest(`/api/followups/${id}`, {
+    method: 'DELETE'
+  });
+}
+
+// --- Company Settings & Integrations ---
+export function fetchCompanySettings() {
+  return apiRequest('/api/settings');
+}
+
+export function updateCompanySettings(payload) {
+  return apiRequest('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function checkWhatsappConnection() {
+  return apiRequest('/api/settings/whatsapp-check', {
+    method: 'POST'
+  });
+}
+
+// --- Reports ---
+export function fetchReportsOverview(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v && v !== 'all') params.set(k, v);
+  });
+  const qs = params.toString();
+  return apiRequest(`/api/reports/overview${qs ? `?${qs}` : ''}`);
+}
+
+// --- Team & Roles ---
+export function inviteTeamMember(payload) {
+  return apiRequest('/api/admin/team/invite', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateTeamMember(userId, payload) {
+  return apiRequest(`/api/admin/team/${userId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function createManualExpense(formData) {
+  return apiRequest('/api/expenses', {
+    method: 'POST',
+    body: formData
+  });
+}

@@ -61,6 +61,20 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    workspaceRole: {
+      type: String,
+      enum: ['Administrator', 'Accounts', 'Project manager', 'Site staff'],
+      default: 'Site staff'
+    },
+    status: {
+      type: String,
+      enum: ['Active', 'Invited', 'Inactive'],
+      default: 'Active'
+    },
+    invitedAt: {
+      type: Date,
+      default: null
+    },
     isActive: {
       type: Boolean,
       default: true

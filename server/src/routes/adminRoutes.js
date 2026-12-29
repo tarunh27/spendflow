@@ -531,7 +531,14 @@ export function createAdminRouter({
   router.post('/projects', async (req, res, next) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-      const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+      let code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+      if (!code && name) {
+        const count =
+          typeof ProjectModel.countDocuments === 'function'
+            ? await ProjectModel.countDocuments()
+            : 0;
+        code = `PRJ-${100 + count + 1}`;
+      }
       const description =
         typeof req.body?.description === 'string' ? req.body.description.trim() : '';
       const budget = Number(req.body?.budget);
@@ -555,6 +562,15 @@ export function createAdminRouter({
         code,
         customerId,
         description,
+        projectType: typeof req.body?.projectType === 'string' ? req.body.projectType.trim() : 'General',
+        location: typeof req.body?.location === 'string' ? req.body.location.trim() : '',
+        stage: typeof req.body?.stage === 'string' ? req.body.stage.trim() : 'Planning',
+        managerName: typeof req.body?.managerName === 'string' ? req.body.managerName.trim() : '',
+        startDate: req.body?.startDate ? new Date(req.body.startDate) : null,
+        targetDate: req.body?.targetDate ? new Date(req.body.targetDate) : null,
+        budgetCategories:
+          typeof req.body?.budgetCategories === 'string' ? req.body.budgetCategories.trim() : '',
+        notes: typeof req.body?.notes === 'string' ? req.body.notes.trim() : '',
         budget,
         remainingBudget: budget,
         availableBudgetAfterPending: budget,
@@ -640,6 +656,106 @@ export function createAdminRouter({
         ok: true,
         users: users.map(toSafeUser)
       });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Invite a team member with workspace role and project access
+  router.post('/team/invite', async (req, res, next) => {
+    try {
+      const email = normalizeEmail(req.body?.email);
+      if (!email || !isValidEmail(email)) {
+        return res.status(400).json({ ok: false, error: 'A valid work email is required.' });
+      }
+
+      const existing = await UserModel.findOne({ email });
+      if (existing) {
+        return res.status(409).json({ ok: false, error: 'A team member with this email already exists.' });
+      }
+
+      const workspaceRole = ['Administrator', 'Accounts', 'Project manager', 'Site staff'].includes(
+        req.body?.workspaceRole
+      )
+        ? req.body.workspaceRole
+        : 'Site staff';
+      const systemRole =
+        workspaceRole === 'Administrator'
+          ? 'admin'
+          : workspaceRole === 'Accounts'
+            ? 'accounts'
+            : 'employee';
+      const name =
+        typeof req.body?.name === 'string' && req.body.name.trim()
+          ? req.body.name.trim().slice(0, 100)
+          : email.split('@')[0];
+
+      const tempPassword = `${randomBytes(8).toString('hex')}Aa1!`;
+      const passwordHash = await hashPassword(tempPassword);
+
+      const user = await UserModel.create({
+        name,
+        email,
+        passwordHash,
+        role: systemRole,
+        workspaceRole,
+        department:
+          typeof req.body?.department === 'string' && req.body.department.trim()
+            ? req.body.department.trim()
+            : workspaceRole,
+        status: 'Invited',
+        invitedAt: new Date(),
+        isActive: true
+      });
+
+      const projectIds = Array.isArray(req.body?.projectIds)
+        ? req.body.projectIds.filter((id) => mongoose.Types.ObjectId.isValid(id))
+        : [];
+      for (const pid of projectIds) {
+        const proj = await ProjectModel.findById(pid);
+        if (proj && Array.isArray(proj.assignedEmployees)) {
+          if (!proj.assignedEmployees.some((e) => String(e) === String(user._id))) {
+            proj.assignedEmployees.push(user._id);
+            await proj.save();
+          }
+        }
+      }
+
+      return res.status(201).json({ ok: true, user: toSafeUser(user) });
+    } catch (err) {
+      if (err?.code === 11000) {
+        return res.status(409).json({ ok: false, error: 'A team member with this email already exists.' });
+      }
+      return next(err);
+    }
+  });
+
+  // Update a team member's workspace role or active status
+  router.patch('/team/:id', async (req, res, next) => {
+    try {
+      if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({ ok: false, error: 'Invalid user ID' });
+      }
+      const user = await UserModel.findById(req.params.id);
+      if (!user) {
+        return res.status(404).json({ ok: false, error: 'Team member not found' });
+      }
+
+      if (['Administrator', 'Accounts', 'Project manager', 'Site staff'].includes(req.body?.workspaceRole)) {
+        user.workspaceRole = req.body.workspaceRole;
+        user.role =
+          req.body.workspaceRole === 'Administrator'
+            ? 'admin'
+            : req.body.workspaceRole === 'Accounts'
+              ? 'accounts'
+              : 'employee';
+      }
+      if (['Active', 'Invited', 'Inactive'].includes(req.body?.status)) {
+        user.status = req.body.status;
+        user.isActive = req.body.status !== 'Inactive';
+      }
+      await user.save();
+      return res.status(200).json({ ok: true, user: toSafeUser(user) });
     } catch (err) {
       return next(err);
     }
