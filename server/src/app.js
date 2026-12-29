@@ -110,13 +110,23 @@ export function createApp(options = {}) {
     });
   const emailSender = options.emailSender || createEmailSender(env);
 
+  const VERCEL_ORIGIN_PATTERN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i;
+
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        if (
+          !origin ||
+          allowedOrigins.includes('*') ||
+          allowedOrigins.includes(origin) ||
+          VERCEL_ORIGIN_PATTERN.test(origin)
+        ) {
           return callback(null, true);
         }
-        return callback(new Error('Origin not allowed by CORS'));
+        const err = new Error('Origin not allowed by CORS');
+        err.statusCode = 403;
+        err.errorCode = 'CORS_NOT_ALLOWED';
+        return callback(err);
       },
       credentials: true
     })
